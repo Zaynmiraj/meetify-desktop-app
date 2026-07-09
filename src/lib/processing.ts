@@ -60,11 +60,11 @@ function geminiTranscribeInstruction(l: Language): string {
     case "en":
       return "The audio is in English.";
     case "bn":
-      return "The audio is primarily in Bangla; keep any English words in English (do not translate).";
+      return "The audio is in Bangla. Write the transcript in Bangla script (বাংলা) — do NOT romanize or use Latin/English letters for Bangla words. Only keep genuinely English words (e.g. proper nouns like 'Hello') in English.";
     case "bn-en":
-      return "The audio mixes Bangla and English; transcribe each word in its own language/script.";
+      return "The audio mixes Bangla and English. Write the Bangla words in Bangla script (বাংলা) and the English words in English — do NOT romanize the Bangla parts into Latin letters.";
     case "auto":
-      return "Transcribe in whatever language is actually spoken.";
+      return "Transcribe in whatever language is actually spoken, using that language's own native script (for example, Bangla must be written in Bangla script — বাংলা — never romanized into Latin letters).";
   }
 }
 
