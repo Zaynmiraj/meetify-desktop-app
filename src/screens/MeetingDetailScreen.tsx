@@ -18,7 +18,7 @@ import { meetingToMarkdown, meetingToPlainText } from "../lib/exportMeeting";
 import { languageLabel } from "../lib/providerCatalog";
 import StatusBadge from "../components/StatusBadge";
 import EmptyState from "../components/EmptyState";
-import AudioPlayerMock from "../components/AudioPlayerMock";
+import AudioPlayer from "../components/AudioPlayer";
 import SummaryPanel from "../components/SummaryPanel";
 import TranscriptView from "../components/TranscriptView";
 import { useToast } from "../components/Toast";
@@ -188,7 +188,7 @@ export default function MeetingDetailScreen() {
         </div>
       </header>
 
-      <AudioPlayerMock meeting={meeting} />
+      <AudioPlayer meeting={meeting} />
 
       {meeting.status === "processing" ? (
         <div className="meeting-detail-screen__processing">

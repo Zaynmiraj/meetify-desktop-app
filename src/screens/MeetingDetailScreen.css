@@ -283,7 +283,9 @@
   }
 }
 
-/* ---- Audio player mock ---- */
+/* ---- Audio player (class names kept as `audio-player-mock*` for
+   continuity with the Phase 1 preview UI; the component itself is real
+   playback now — see src/components/AudioPlayer.tsx) ---- */
 
 .audio-player-mock {
   display: flex;
@@ -352,6 +354,10 @@
   cursor: not-allowed;
 }
 
+.audio-player-mock__range:not(:disabled) {
+  cursor: pointer;
+}
+
 .audio-player-mock__range::-webkit-slider-thumb {
   appearance: none;
   width: 0.875rem;
@@ -404,11 +410,28 @@
   color: var(--accent-contrast);
 }
 
+.audio-player-mock__track-btn:disabled {
+  color: var(--text-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.audio-player-mock__transport:disabled {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 .audio-player-mock__note {
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--text-muted);
   opacity: 0.85;
+}
+
+.audio-player-mock__note--error {
+  color: var(--danger);
+  opacity: 1;
 }
 
 /* At narrow widths the row's fixed-size items (transport, time labels,
