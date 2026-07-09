@@ -1,23 +1,38 @@
 import type { Meeting, MeetingsRepository, Settings } from "../types";
-import { defaultSettings, seedMeetings } from "./mockData";
+import { defaultSettings } from "./mockData";
 
 const MEETINGS_KEY = "meetify.meetings";
 const SETTINGS_KEY = "meetify.settings";
+const SCHEMA_KEY = "meetify.schemaVersion";
+const SCHEMA_VERSION = "2";
+
+/**
+ * Runs once (per stored schema version). Version 2 drops the old meetings list
+ * — the seeded demo meetings and the earlier simulated test recordings — so
+ * the Library starts clean and only shows real recordings. Settings, including
+ * the user's API keys, are deliberately preserved.
+ */
+function runMigrationsOnce(): void {
+  if (localStorage.getItem(SCHEMA_KEY) === SCHEMA_VERSION) return;
+  localStorage.removeItem(MEETINGS_KEY);
+  localStorage.setItem(SCHEMA_KEY, SCHEMA_VERSION);
+}
 
 export class LocalStorageRepository implements MeetingsRepository {
+  constructor() {
+    runMigrationsOnce();
+  }
+
   async listMeetings(): Promise<Meeting[]> {
     const raw = localStorage.getItem(MEETINGS_KEY);
-    if (raw === null) {
-      const seeded = seedMeetings();
-      localStorage.setItem(MEETINGS_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
+    if (raw === null) return [];
     try {
       return JSON.parse(raw) as Meeting[];
     } catch {
-      const seeded = seedMeetings();
-      localStorage.setItem(MEETINGS_KEY, JSON.stringify(seeded));
-      return seeded;
+      // Corrupt data: drop it rather than trap the app on a loading state.
+      // No fake seed data — the user's real recordings are the only content.
+      localStorage.removeItem(MEETINGS_KEY);
+      return [];
     }
   }
 
