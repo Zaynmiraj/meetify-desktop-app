@@ -22,6 +22,25 @@ function summaryLang(l: Language): string {
   }
 }
 
+/**
+ * ISO-639-1 language hint for the transcription API. Only `whisper-1` accepts
+ * these hints — `gpt-4o-transcribe` rejects several (e.g. "bn") AND, without a
+ * hint, has mis-detected Bangla speech as Gujarati. So when the user picks a
+ * specific language we send this hint and use whisper-1 (below). `null` ⇒ let
+ * the model auto-detect.
+ */
+function transcribeHint(l: Language): string | null {
+  switch (l) {
+    case "en":
+      return "en";
+    case "bn":
+    case "bn-en":
+      return "bn";
+    case "auto":
+      return null;
+  }
+}
+
 /** Best-effort human-readable message from a rejected `invoke()` call. Never includes the API key. */
 function describeError(err: unknown): string {
   if (typeof err === "string" && err.trim()) return err;
@@ -67,16 +86,18 @@ export async function processMeeting(
   await upsert({ ...meeting, status: "processing", error: undefined });
 
   try {
-    // Deliberately never send a language hint to the transcription API:
-    // OpenAI's ISO-639-1 language hint (e.g. "bn") is rejected outright by
-    // gpt-4o-transcribe ("Language 'bn' is not supported"), and dropping it
-    // lets OpenAI auto-detect — which correctly handles English, Bangla,
-    // and mixed Bangla+English. The summary's output language still
-    // follows the user's selection via `summaryLang` below.
+    // Bangla must transcribe as Bangla. gpt-4o-transcribe rejects the "bn"
+    // hint and, on auto-detect, has confused Bangla for Gujarati — so when the
+    // user has chosen a specific language, use whisper-1 (which accepts the
+    // hint) with that hint. For "auto" we honor the configured model and let
+    // it detect. The summary's output language still follows the user's
+    // selection via `summaryLang` below.
+    const hint = transcribeHint(meeting.language);
+    const model = hint ? "whisper-1" : settings.transcribeModel;
     const segs = await invoke<SegmentDto[]>("transcribe_audio", {
       audioPath: meeting.audio.micPath,
-      model: settings.transcribeModel,
-      language: null,
+      model,
+      language: hint,
       apiKey: key,
     });
 
