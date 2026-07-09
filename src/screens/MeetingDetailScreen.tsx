@@ -1,3 +1,178 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Check, ChevronDown, Clock3, Copy, FolderOpen, Loader2, Trash2 } from "lucide-react";
+import { useStore } from "../store";
+import { formatDuration } from "../lib/format";
+import { meetingToMarkdown, meetingToPlainText } from "../lib/exportMeeting";
+import type { Language } from "../types";
+import StatusBadge from "../components/StatusBadge";
+import EmptyState from "../components/EmptyState";
+import AudioPlayerMock from "../components/AudioPlayerMock";
+import SummaryPanel from "../components/SummaryPanel";
+import TranscriptView from "../components/TranscriptView";
+import "./MeetingDetailScreen.css";
+
+const LANGUAGE_LABEL: Record<Language, string> = {
+  en: "English",
+  bn: "Bangla",
+  "bn-en": "Bangla + English",
+  auto: "Auto-detect",
+};
+
 export default function MeetingDetailScreen() {
-  return <h1>Meeting detail</h1>;
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const meetings = useStore((s) => s.meetings);
+  const loaded = useStore((s) => s.loaded);
+  const removeMeeting = useStore((s) => s.removeMeeting);
+
+  const [exportOpen, setExportOpen] = useState(false);
+  const [copied, setCopied] = useState<"markdown" | "text" | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const meeting = meetings.find((m) => m.id === id);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    function onPointerDown(e: PointerEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [exportOpen]);
+
+  useEffect(() => {
+    if (copied === null) return;
+    const t = setTimeout(() => setCopied(null), 1800);
+    return () => clearTimeout(t);
+  }, [copied]);
+
+  if (!loaded) {
+    return (
+      <div className="meeting-detail-screen__loading" role="status" aria-live="polite">
+        <Loader2 className="meeting-detail-screen__loading-icon" size={18} strokeWidth={2} aria-hidden="true" />
+        <span>Loading meeting…</span>
+      </div>
+    );
+  }
+
+  if (!meeting) {
+    return (
+      <EmptyState
+        icon={FolderOpen}
+        title="Meeting not found"
+        hint="It may have been deleted, or the link is out of date."
+        action={{ label: "Back to library", onClick: () => navigate("/library") }}
+      />
+    );
+  }
+
+  async function handleCopy(kind: "markdown" | "text") {
+    if (!meeting) return;
+    const content = kind === "markdown" ? meetingToMarkdown(meeting) : meetingToPlainText(meeting);
+    await navigator.clipboard.writeText(content);
+    setCopied(kind);
+    setExportOpen(false);
+  }
+
+  function handleDelete() {
+    if (!meeting) return;
+    const ok = window.confirm(`Delete "${meeting.title}"? This can't be undone.`);
+    if (!ok) return;
+    void removeMeeting(meeting.id).then(() => navigate("/library"));
+  }
+
+  const createdDate = new Date(meeting.createdAt).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+  return (
+    <div className="meeting-detail-screen">
+      <button type="button" className="meeting-detail-screen__back" onClick={() => navigate("/library")}>
+        <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
+        Library
+      </button>
+
+      <header className="meeting-detail-screen__header">
+        <div className="meeting-detail-screen__heading">
+          <h1 className="meeting-detail-screen__title">{meeting.title}</h1>
+          <StatusBadge status={meeting.status} />
+        </div>
+
+        <div className="meeting-detail-screen__meta">
+          <span>{createdDate}</span>
+          <span className="meeting-detail-screen__sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="meeting-detail-screen__meta-item">
+            <Clock3 size={13} strokeWidth={2} aria-hidden="true" />
+            {formatDuration(meeting.durationSec)}
+          </span>
+          <span className="meeting-detail-screen__sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="meeting-detail-screen__lang-chip">{LANGUAGE_LABEL[meeting.language]}</span>
+        </div>
+
+        <div className="meeting-detail-screen__actions">
+          <div className="meeting-detail-screen__export" ref={menuRef}>
+            <button
+              type="button"
+              className="meeting-detail-screen__action-btn"
+              onClick={() => setExportOpen((o) => !o)}
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+            >
+              {copied ? <Check size={14} strokeWidth={2} aria-hidden="true" /> : <Copy size={14} strokeWidth={2} aria-hidden="true" />}
+              {copied ? "Copied" : "Export"}
+              <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
+            </button>
+
+            {exportOpen && (
+              <div className="meeting-detail-screen__export-menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => void handleCopy("markdown")}>
+                  Copy markdown
+                </button>
+                <button type="button" role="menuitem" onClick={() => void handleCopy("text")}>
+                  Copy plain text
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="meeting-detail-screen__action-btn meeting-detail-screen__action-btn--danger"
+            onClick={handleDelete}
+          >
+            <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+            Delete
+          </button>
+        </div>
+      </header>
+
+      <AudioPlayerMock meeting={meeting} />
+
+      {meeting.status === "processing" ? (
+        <div className="meeting-detail-screen__processing">
+          <Loader2 className="meeting-detail-screen__processing-icon" size={22} strokeWidth={2} aria-hidden="true" />
+          <div>
+            <p className="meeting-detail-screen__processing-title">Still processing</p>
+            <p className="meeting-detail-screen__processing-hint">
+              The transcript and summary will appear here once this recording finishes processing.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="meeting-detail-screen__body">
+          <SummaryPanel summary={meeting.summary} />
+          <TranscriptView segments={meeting.transcript} />
+        </div>
+      )}
+    </div>
+  );
 }
