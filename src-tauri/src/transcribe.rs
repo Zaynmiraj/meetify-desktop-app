@@ -56,6 +56,7 @@ pub async fn transcribe_audio(
     audio_path: String,
     model: String,
     language: Option<String>,
+    prompt: Option<String>,
     api_key: String,
 ) -> Result<Vec<SegmentDto>, String> {
     let bytes = std::fs::read(&audio_path)
@@ -76,6 +77,15 @@ pub async fn transcribe_audio(
 
     if let Some(lang) = language {
         form = form.text("language", lang);
+    }
+
+    // A free-text `prompt` biases the model's output (e.g. toward Bangla
+    // script) without the strict validation the `language` param applies —
+    // OpenAI's hosted API rejects unsupported language codes like "bn", but
+    // accepts any prompt. Used to steer Bangla transcription away from being
+    // mis-detected as a similar Indic script.
+    if let Some(p) = prompt {
+        form = form.text("prompt", p);
     }
 
     let client = reqwest::Client::new();

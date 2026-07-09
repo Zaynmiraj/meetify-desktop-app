@@ -23,21 +23,28 @@ function summaryLang(l: Language): string {
 }
 
 /**
- * ISO-639-1 language hint for the transcription API. Only `whisper-1` accepts
- * these hints — `gpt-4o-transcribe` rejects several (e.g. "bn") AND, without a
- * hint, has mis-detected Bangla speech as Gujarati. So when the user picks a
- * specific language we send this hint and use whisper-1 (below). `null` ⇒ let
- * the model auto-detect.
+ * Language handling for OpenAI transcription.
+ *
+ * OpenAI's hosted API validates the `language` param against its officially
+ * supported list and REJECTS Bengali ("bn") outright ("Language 'bn' is not
+ * supported") — for both whisper-1 and gpt-4o-transcribe. So we only send a
+ * `language` code for languages OpenAI accepts (English), and for Bangla we
+ * instead pass a Bangla-language `prompt`, which biases the model toward
+ * Bangla script (avoiding the Bangla→Gujarati mis-detection auto-detect gave)
+ * without hitting the language validation.
  */
-function transcribeHint(l: Language): string | null {
+function transcribeParams(l: Language): { language: string | null; prompt: string | null } {
   switch (l) {
     case "en":
-      return "en";
+      return { language: "en", prompt: null };
     case "bn":
     case "bn-en":
-      return "bn";
+      return {
+        language: null,
+        prompt: "নিচের অডিওটি বাংলা ভাষায় একটি কথোপকথন। কিছু ইংরেজি শব্দ থাকতে পারে।",
+      };
     case "auto":
-      return null;
+      return { language: null, prompt: null };
   }
 }
 
@@ -86,18 +93,16 @@ export async function processMeeting(
   await upsert({ ...meeting, status: "processing", error: undefined });
 
   try {
-    // Bangla must transcribe as Bangla. gpt-4o-transcribe rejects the "bn"
-    // hint and, on auto-detect, has confused Bangla for Gujarati — so when the
-    // user has chosen a specific language, use whisper-1 (which accepts the
-    // hint) with that hint. For "auto" we honor the configured model and let
-    // it detect. The summary's output language still follows the user's
-    // selection via `summaryLang` below.
-    const hint = transcribeHint(meeting.language);
-    const model = hint ? "whisper-1" : settings.transcribeModel;
+    // See transcribeParams: send a `language` code only for what OpenAI
+    // accepts (English); steer Bangla with a Bangla `prompt` instead, since
+    // the API rejects `language=bn`. The summary's output language still
+    // follows the user's selection via `summaryLang` below.
+    const { language, prompt } = transcribeParams(meeting.language);
     const segs = await invoke<SegmentDto[]>("transcribe_audio", {
       audioPath: meeting.audio.micPath,
-      model,
-      language: hint,
+      model: settings.transcribeModel,
+      language,
+      prompt,
       apiKey: key,
     });
 
