@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { Library, Mic, Moon, Settings, Sun } from "lucide-react";
 import { getTheme, setTheme, type Theme } from "../lib/theme";
+import { useStore } from "../store";
 import "./AppShell.css";
 
 const NAV_ITEMS = [
@@ -12,6 +13,12 @@ const NAV_ITEMS = [
 
 export default function AppShell() {
   const [theme, setThemeState] = useState<Theme>(() => getTheme());
+  const loaded = useStore((s) => s.loaded);
+  const load = useStore((s) => s.load);
+
+  useEffect(() => {
+    if (!loaded) load();
+  }, []);
 
   function toggleTheme() {
     const next: Theme = theme === "dark" ? "light" : "dark";
