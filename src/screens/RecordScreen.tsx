@@ -1,63 +1,133 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Mic, Square } from "lucide-react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useStore } from "../store";
 import { formatDuration } from "../lib/format";
 import { useRecordingClock } from "../lib/useRecordingClock";
 import LevelMeter from "../components/LevelMeter";
+import { useToast } from "../components/Toast";
 import { languageLabel, providerLabel } from "../lib/providerCatalog";
 import type { Meeting } from "../types";
 import "./RecordScreen.css";
 
-/**
- * Mock level for a channel at a given elapsed second. Deterministic (no
- * Math.random()) so the meters are reproducible — phase/frequency differ
- * per channel so Mic and System don't move in lockstep.
- */
-function mockLevel(elapsed: number, frequency: number, phase: number, floor: number, ceiling: number): number {
-  const wave = Math.abs(Math.sin(elapsed * frequency + phase));
-  return floor + wave * (ceiling - floor);
+/** Event emitted by the Rust recorder (src-tauri/src/audio.rs) roughly every 100ms. */
+const MIC_LEVEL_EVENT = "recording://mic-level";
+
+/** Shape returned by the `stop_recording` Tauri command. */
+interface StopRecordingResult {
+  mic_path: string;
+  duration_sec: number;
+}
+
+/** Best-effort human-readable message from a rejected `invoke()` call. */
+function describeError(err: unknown, fallback: string): string {
+  if (typeof err === "string" && err.trim()) return err;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
 }
 
 export default function RecordScreen() {
   const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const settings = useStore((s) => s.settings);
   const upsertMeeting = useStore((s) => s.upsertMeeting);
   const navigate = useNavigate();
+  const toast = useToast();
+
+  // Only the desktop app can record — a plain browser `yarn dev` session has
+  // no access to the Tauri commands that talk to cpal.
+  const desktop = isTauri();
 
   const elapsed = useRecordingClock(recording);
 
-  const micLevel = recording ? mockLevel(elapsed, 0.9, 0, 0.08, 0.95) : 0;
-  const systemLevel = recording ? mockLevel(elapsed, 0.6, 1.4, 0.05, 0.7) : 0;
+  const meetingIdRef = useRef<string | null>(null);
+  const unlistenRef = useRef<UnlistenFn | null>(null);
+
+  // Belt-and-braces cleanup if the component unmounts mid-recording (e.g.
+  // the user navigates away via keyboard shortcut).
+  useEffect(() => {
+    return () => {
+      unlistenRef.current?.();
+      unlistenRef.current = null;
+    };
+  }, []);
+
+  async function handleStart() {
+    if (!desktop || busy) return;
+    setBusy(true);
+
+    const id = crypto.randomUUID();
+    try {
+      await invoke<string>("start_recording", { meetingId: id });
+      const un = await listen<number>(MIC_LEVEL_EVENT, (event) => {
+        setMicLevel(event.payload);
+      });
+      unlistenRef.current = un;
+      meetingIdRef.current = id;
+      setMicLevel(0);
+      setRecording(true);
+    } catch (err) {
+      toast.show(describeError(err, "Couldn't start recording — check microphone access."), "error");
+      meetingIdRef.current = null;
+      setRecording(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStop() {
+    if (!desktop || busy) return;
+    setBusy(true);
+
+    unlistenRef.current?.();
+    unlistenRef.current = null;
+
+    const id = meetingIdRef.current;
+    meetingIdRef.current = null;
+
+    try {
+      const res = await invoke<StopRecordingResult>("stop_recording");
+      setRecording(false);
+      setMicLevel(0);
+
+      if (id) {
+        const capturedAt = Date.now();
+        const meeting: Meeting = {
+          id,
+          title: `Meeting – ${new Date(capturedAt).toLocaleString()}`,
+          createdAt: capturedAt,
+          durationSec: res.duration_sec,
+          language: settings?.defaultLanguage ?? "auto",
+          status: "processing",
+          audio: { micPath: res.mic_path, systemPath: "" },
+          transcript: [],
+          summary: null,
+        };
+        await upsertMeeting(meeting);
+        navigate("/library");
+      }
+    } catch (err) {
+      setRecording(false);
+      setMicLevel(0);
+      toast.show(describeError(err, "Couldn't save the recording."), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function handleToggle() {
-    if (!recording) {
-      setRecording(true);
-      return;
+    if (recording) {
+      void handleStop();
+    } else {
+      void handleStart();
     }
-
-    // Real time reads are fine here: this is an event-handler, not module scope.
-    const capturedAt = Date.now();
-    const id = crypto.randomUUID();
-    const meeting: Meeting = {
-      id,
-      title: `Meeting – ${new Date(capturedAt).toLocaleString()}`,
-      createdAt: capturedAt,
-      durationSec: elapsed,
-      language: settings?.defaultLanguage ?? "auto",
-      status: "processing",
-      audio: {
-        micPath: `/mock/audio/${id}-mic.wav`,
-        systemPath: `/mock/audio/${id}-system.wav`,
-      },
-      transcript: [],
-      summary: null,
-    };
-
-    setRecording(false);
-    void upsertMeeting(meeting);
-    navigate("/library");
   }
+
+  const displayedMicLevel = recording ? micLevel : 0;
+  const buttonDisabled = !desktop || busy;
 
   return (
     <div className="record-screen">
@@ -77,6 +147,7 @@ export default function RecordScreen() {
         type="button"
         className={`record-screen__button${recording ? " is-recording" : ""}`}
         onClick={handleToggle}
+        disabled={buttonDisabled}
         aria-pressed={recording}
         aria-label={recording ? "Stop recording" : "Start recording"}
       >
@@ -95,12 +166,22 @@ export default function RecordScreen() {
       </button>
 
       <div className="record-screen__meters">
-        <LevelMeter level={micLevel} label="Mic" />
-        <LevelMeter level={systemLevel} label="System" />
+        <LevelMeter level={displayedMicLevel} label="Mic" />
+        <div className="record-screen__system-row">
+          <LevelMeter level={0} label="System" />
+          <span className="record-screen__soon-badge">Coming soon</span>
+        </div>
       </div>
 
       <div className="record-screen__meta">
-        <p className="record-screen__note">Records your mic + system audio.</p>
+        {!desktop && (
+          <p className="record-screen__notice" role="alert">
+            Recording runs in the meetify desktop app — launch it with{" "}
+            <code>yarn tauri dev</code> to record a meeting.
+          </p>
+        )}
+
+        <p className="record-screen__note">Records your microphone.</p>
 
         {settings && (
           <p className="record-screen__settings-line">
@@ -110,7 +191,7 @@ export default function RecordScreen() {
         )}
 
         <p className="record-screen__hint">
-          Phase 1 preview — recording is simulated here; no audio is captured yet.
+          System audio capture is coming in a future update — only the microphone is recorded today.
         </p>
       </div>
     </div>

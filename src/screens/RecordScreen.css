@@ -223,6 +223,25 @@
   }
 }
 
+/* System capture lands in a later milestone — the meter stays at zero, with
+   a small badge underneath so it doesn't read as broken. */
+.record-screen__system-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.record-screen__soon-badge {
+  align-self: flex-end;
+  padding-right: 2px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
 /* ---- Footer copy ---- */
 
 .record-screen__meta {
@@ -231,6 +250,21 @@
   gap: var(--space-1);
   max-width: 28rem;
   margin-top: var(--space-2);
+}
+
+.record-screen__notice {
+  margin: 0 0 var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.record-screen__notice code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
 }
 
 .record-screen__note {
