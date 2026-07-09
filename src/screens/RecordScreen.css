@@ -13,6 +13,15 @@
   text-align: center;
 }
 
+/* Below 40rem the sidebar collapses into a top bar (see AppShell.css) and
+   .shell__main's padding shrinks to --space-4 — match that here so the
+   hero doesn't reserve height for padding it no longer has. */
+@media (max-width: 40rem) {
+  .record-screen {
+    min-height: calc(100vh - var(--space-4) * 2 - 3.5rem);
+  }
+}
+
 /* ---- Live/ready state pill ---- */
 
 .record-screen__state {

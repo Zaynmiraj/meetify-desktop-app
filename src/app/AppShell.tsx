@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Library, Mic, Moon, Settings, Sun } from "lucide-react";
 import { getTheme, setTheme, type Theme } from "../lib/theme";
 import { useStore } from "../store";
+import ToastHost from "../components/Toast";
 import "./AppShell.css";
 
 const NAV_ITEMS = [
@@ -15,6 +16,7 @@ export default function AppShell() {
   const [theme, setThemeState] = useState<Theme>(() => getTheme());
   const loaded = useStore((s) => s.loaded);
   const load = useStore((s) => s.load);
+  const location = useLocation();
 
   useEffect(() => {
     if (!loaded) load();
@@ -40,10 +42,11 @@ export default function AppShell() {
               key={to}
               to={to}
               end={end}
+              aria-label={label}
               className={({ isActive }) => `shell__nav-link${isActive ? " is-active" : ""}`}
             >
               <Icon className="shell__nav-icon" size={18} strokeWidth={2} aria-hidden="true" />
-              <span>{label}</span>
+              <span className="shell__nav-label">{label}</span>
             </NavLink>
           ))}
         </nav>
@@ -60,14 +63,21 @@ export default function AppShell() {
             ) : (
               <Moon size={16} strokeWidth={2} aria-hidden="true" />
             )}
-            <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+            <span className="shell__theme-label">{theme === "dark" ? "Light mode" : "Dark mode"}</span>
           </button>
         </div>
       </aside>
 
       <main className="shell__main">
-        <Outlet />
+        {/* Keying on pathname remounts the page wrapper on every navigation,
+            which retriggers the CSS enter animation below (a subtle,
+            reduced-motion-respecting cue that the route changed). */}
+        <div className="shell__page" key={location.pathname}>
+          <Outlet />
+        </div>
       </main>
+
+      <ToastHost />
     </div>
   );
 }

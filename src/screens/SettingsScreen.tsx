@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Captions, KeyRound, Languages, Sparkles } from "lucide-react";
 import { useStore } from "../store";
 import Select from "../components/Select";
 import ApiKeyField from "../components/ApiKeyField";
+import { useToast } from "../components/Toast";
 import {
   LANGUAGES,
   SUMMARY_PROVIDERS,
@@ -24,6 +25,8 @@ export default function SettingsScreen() {
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
   const [form, setForm] = useState<Settings | null>(settings);
+  const toast = useToast();
+  const saveToastTimer = useRef<number | null>(null);
 
   // Sync local form state whenever the store's settings change — covers the
   // initial async load, and stays a no-op once this screen is the only writer.
@@ -31,9 +34,23 @@ export default function SettingsScreen() {
     if (settings) setForm(settings);
   }, [settings]);
 
+  useEffect(() => {
+    return () => {
+      if (saveToastTimer.current) window.clearTimeout(saveToastTimer.current);
+    };
+  }, []);
+
   function persist(next: Settings) {
     setForm(next);
     void updateSettings(next);
+
+    // Debounced so rapid-fire changes (e.g. typing in an API key field)
+    // collapse into a single "Saved" toast once things settle, instead of
+    // one per keystroke.
+    if (saveToastTimer.current) window.clearTimeout(saveToastTimer.current);
+    saveToastTimer.current = window.setTimeout(() => {
+      toast.show("Settings saved");
+    }, 500);
   }
 
   if (!form) {

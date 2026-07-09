@@ -150,6 +150,21 @@ ol {
   background-color: var(--text-muted);
 }
 
+/* Shared subtle "enter" animation — used for route transitions and card/list
+   items appearing (Library cards, Settings sections). Kept intentionally
+   small (a few px of travel, short duration) so it reads as a polish detail,
+   not a slide show. */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Respect reduced-motion preferences */
 @media (prefers-reduced-motion: reduce) {
   *,

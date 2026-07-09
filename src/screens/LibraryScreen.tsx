@@ -37,10 +37,13 @@ export default function LibraryScreen() {
         />
       ) : (
         <div className="library-screen__list">
-          {sorted.map((meeting) => (
+          {sorted.map((meeting, i) => (
             <MeetingCard
               key={meeting.id}
               meeting={meeting}
+              // Stagger the enter animation for the first screenful of cards;
+              // cap it so a long library doesn't feel sluggish to appear.
+              style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}
               onOpen={(id) => navigate("/library/" + id)}
             />
           ))}

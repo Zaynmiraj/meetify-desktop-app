@@ -78,6 +78,15 @@
   color: var(--text);
 }
 
+.shell__nav-link:active {
+  transform: scale(0.98);
+}
+
+.shell__nav-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .shell__nav-link.is-active {
   background: var(--surface-2);
   border-left-color: var(--accent);
@@ -133,6 +142,15 @@
   border-color: var(--accent);
 }
 
+.shell__theme-toggle:active {
+  transform: scale(0.98);
+}
+
+.shell__theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ---- Main content ---- */
 
 .shell__main {
@@ -145,7 +163,204 @@
 /* Center each screen's max-width content column within the main area so
    wide displays don't leave the content pinned to the left with a large
    right-hand gutter. Each screen sets its own max-width; the shell owns
-   horizontal placement. */
-.shell__main > * {
+   horizontal placement. .shell__page is a full-width, unstyled wrapper (it
+   only exists to key the route-enter animation below), so the rule targets
+   its child — the screen's own root element — rather than itself. */
+.shell__page {
+  min-height: 100%;
+}
+
+.shell__main > .shell__page > * {
   margin-inline: auto;
+}
+
+/* Subtle enter transition on every route change. prefers-reduced-motion is
+   handled globally in global.css (animation-duration collapses to ~0). */
+.shell__page {
+  animation: fade-in-up var(--duration-base) var(--ease-standard) both;
+}
+
+/* ---- Narrow-width layout: the fixed sidebar would crush content below
+   ~640px, so it collapses into a horizontal top bar (icons + tiny labels,
+   theme toggle icon-only) and hands the freed width back to the page. ---- */
+@media (max-width: 40rem) {
+  .shell {
+    flex-direction: column;
+    min-height: auto;
+  }
+
+  .shell__sidebar {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    height: auto;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .shell__brand {
+    flex-shrink: 0;
+    padding: 0 var(--space-3) 0 0;
+    margin-bottom: 0;
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+  }
+
+  .shell__brand-word {
+    display: none;
+  }
+
+  .shell__nav {
+    flex-direction: row;
+    justify-content: space-around;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .shell__nav-link {
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--space-1) var(--space-2);
+    border-left: none;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-sm);
+    font-size: 0.6875rem;
+    white-space: nowrap;
+  }
+
+  .shell__nav-link.is-active {
+    border-left-color: transparent;
+    border-bottom-color: var(--accent);
+  }
+
+  .shell__nav-link:hover .shell__nav-icon {
+    transform: none;
+  }
+
+  .shell__footer {
+    flex-shrink: 0;
+    padding-top: 0;
+    margin-top: 0;
+    border-top: none;
+  }
+
+  .shell__theme-toggle {
+    width: auto;
+    padding: var(--space-2);
+    border-radius: var(--radius-full);
+  }
+
+  .shell__theme-label {
+    display: none;
+  }
+
+  .shell__main {
+    padding: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell__page {
+    animation: none;
+  }
+}
+
+/* ---- Toasts ---- */
+
+.toast-host {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: min(22rem, calc(100vw - var(--space-5) * 2));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  pointer-events: auto;
+  animation: fade-in-up var(--duration-base) var(--ease-standard) both;
+}
+
+.toast--success {
+  border-left: 3px solid var(--success);
+}
+
+.toast--success .toast__icon {
+  color: var(--success);
+}
+
+.toast--error {
+  border-left: 3px solid var(--danger);
+}
+
+.toast--error .toast__icon {
+  color: var(--danger);
+}
+
+.toast--info {
+  border-left: 3px solid var(--accent);
+}
+
+.toast--info .toast__icon {
+  color: var(--accent);
+}
+
+.toast__icon {
+  flex-shrink: 0;
+}
+
+.toast__message {
+  flex: 1;
+  min-width: 0;
+  line-height: var(--leading-snug);
+  overflow-wrap: break-word;
+}
+
+.toast__dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.toast__dismiss:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.toast__dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 40rem) {
+  .toast-host {
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: var(--space-4);
+    max-width: none;
+  }
 }

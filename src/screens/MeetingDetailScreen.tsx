@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Check, ChevronDown, Clock3, Copy, FolderOpen, Loader2, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Clock3,
+  Copy,
+  FolderOpen,
+  Loader2,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { useStore } from "../store";
 import { formatDuration } from "../lib/format";
 import { meetingToMarkdown, meetingToPlainText } from "../lib/exportMeeting";
@@ -10,6 +21,7 @@ import EmptyState from "../components/EmptyState";
 import AudioPlayerMock from "../components/AudioPlayerMock";
 import SummaryPanel from "../components/SummaryPanel";
 import TranscriptView from "../components/TranscriptView";
+import { useToast } from "../components/Toast";
 import "./MeetingDetailScreen.css";
 
 const LANGUAGE_LABEL: Record<Language, string> = {
@@ -25,10 +37,13 @@ export default function MeetingDetailScreen() {
   const meetings = useStore((s) => s.meetings);
   const loaded = useStore((s) => s.loaded);
   const removeMeeting = useStore((s) => s.removeMeeting);
+  const toast = useToast();
 
   const [exportOpen, setExportOpen] = useState(false);
   const [copied, setCopied] = useState<"markdown" | "text" | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const exportBtnRef = useRef<HTMLButtonElement>(null);
+  const firstMenuItemRef = useRef<HTMLButtonElement>(null);
 
   const meeting = meetings.find((m) => m.id === id);
 
@@ -39,8 +54,21 @@ export default function MeetingDetailScreen() {
         setExportOpen(false);
       }
     }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setExportOpen(false);
+        exportBtnRef.current?.focus();
+      }
+    }
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    // Move focus into the menu so keyboard users land somewhere useful
+    // instead of having to Tab from the trigger through to the first item.
+    firstMenuItemRef.current?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [exportOpen]);
 
   useEffect(() => {
@@ -75,13 +103,19 @@ export default function MeetingDetailScreen() {
     await navigator.clipboard.writeText(content);
     setCopied(kind);
     setExportOpen(false);
+    exportBtnRef.current?.focus();
+    toast.show(`Copied ${kind === "markdown" ? "Markdown" : "plain text"} to clipboard`);
   }
 
   function handleDelete() {
     if (!meeting) return;
     const ok = window.confirm(`Delete "${meeting.title}"? This can't be undone.`);
     if (!ok) return;
-    void removeMeeting(meeting.id).then(() => navigate("/library"));
+    const title = meeting.title;
+    void removeMeeting(meeting.id).then(() => {
+      navigate("/library");
+      toast.show(`Deleted "${title}"`);
+    });
   }
 
   const createdDate = new Date(meeting.createdAt).toLocaleDateString(undefined, {
@@ -122,6 +156,7 @@ export default function MeetingDetailScreen() {
           <div className="meeting-detail-screen__export" ref={menuRef}>
             <button
               type="button"
+              ref={exportBtnRef}
               className="meeting-detail-screen__action-btn"
               onClick={() => setExportOpen((o) => !o)}
               aria-haspopup="menu"
@@ -134,7 +169,12 @@ export default function MeetingDetailScreen() {
 
             {exportOpen && (
               <div className="meeting-detail-screen__export-menu" role="menu">
-                <button type="button" role="menuitem" onClick={() => void handleCopy("markdown")}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  ref={firstMenuItemRef}
+                  onClick={() => void handleCopy("markdown")}
+                >
                   Copy markdown
                 </button>
                 <button type="button" role="menuitem" onClick={() => void handleCopy("text")}>
@@ -165,6 +205,25 @@ export default function MeetingDetailScreen() {
             <p className="meeting-detail-screen__processing-hint">
               The transcript and summary will appear here once this recording finishes processing.
             </p>
+          </div>
+        </div>
+      ) : meeting.status === "error" ? (
+        <div className="meeting-detail-screen__error" role="alert">
+          <AlertTriangle className="meeting-detail-screen__error-icon" size={22} strokeWidth={2} aria-hidden="true" />
+          <div className="meeting-detail-screen__error-body">
+            <p className="meeting-detail-screen__error-title">Processing failed</p>
+            <p className="meeting-detail-screen__error-hint">
+              {meeting.error ?? "Something went wrong while processing this recording."}
+            </p>
+            <button
+              type="button"
+              className="meeting-detail-screen__retry-btn"
+              disabled
+              title="Retry isn't wired up yet — it will resume the processing pipeline in a future update."
+            >
+              <RotateCcw size={13} strokeWidth={2} aria-hidden="true" />
+              Retry
+            </button>
           </div>
         </div>
       ) : (

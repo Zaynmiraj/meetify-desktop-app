@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Clock3 } from "lucide-react";
 import { formatDuration, formatRelativeDate } from "../lib/format";
 import type { Language, Meeting } from "../types";
@@ -6,6 +7,7 @@ import StatusBadge from "./StatusBadge";
 interface MeetingCardProps {
   meeting: Meeting;
   onOpen: (id: string) => void;
+  style?: CSSProperties;
 }
 
 const LANGUAGE_LABEL: Record<Language, string> = {
@@ -16,7 +18,7 @@ const LANGUAGE_LABEL: Record<Language, string> = {
 };
 
 /** A single past-meeting summary card. The whole card is one clickable/focusable control. */
-export default function MeetingCard({ meeting, onOpen }: MeetingCardProps) {
+export default function MeetingCard({ meeting, onOpen, style }: MeetingCardProps) {
   // Real time read, taken during render of this component — not module scope.
   const now = Date.now();
 
@@ -24,6 +26,7 @@ export default function MeetingCard({ meeting, onOpen }: MeetingCardProps) {
     <button
       type="button"
       className="meeting-card"
+      style={style}
       onClick={() => onOpen(meeting.id)}
     >
       <div className="meeting-card__top">

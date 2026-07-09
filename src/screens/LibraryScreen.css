@@ -75,6 +75,7 @@
   box-shadow: var(--shadow-sm);
   text-align: left;
   cursor: pointer;
+  animation: fade-in-up 260ms var(--ease-standard) both;
   transition:
     transform var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-base) var(--ease-standard),

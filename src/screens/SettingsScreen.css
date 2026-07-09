@@ -70,6 +70,19 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+  animation: fade-in-up 260ms var(--ease-standard) both;
+}
+
+.settings-section:nth-of-type(2) {
+  animation-delay: 40ms;
+}
+
+.settings-section:nth-of-type(3) {
+  animation-delay: 80ms;
+}
+
+.settings-section:nth-of-type(4) {
+  animation-delay: 120ms;
 }
 
 .settings-section__header {
