@@ -141,3 +141,11 @@
   padding: var(--space-6);
   overflow-y: auto;
 }
+
+/* Center each screen's max-width content column within the main area so
+   wide displays don't leave the content pinned to the left with a large
+   right-hand gutter. Each screen sets its own max-width; the shell owns
+   horizontal placement. */
+.shell__main > * {
+  margin-inline: auto;
+}
