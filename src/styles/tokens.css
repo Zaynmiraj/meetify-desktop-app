@@ -21,6 +21,7 @@
   --accent-contrast: #ffffff;
   --danger: #b23b2e;
   --success: #3c8a5b;
+  --warning: #a3690f;
   --rec: #e1382b;
   --rec-contrast: #ffffff;
 
@@ -93,6 +94,7 @@
   --accent-contrast: #191325;
   --danger: #e2705f;
   --success: #5fbe8b;
+  --warning: #e8ab3c;
   --rec: #ff4438;
   --rec-contrast: #1b1720;
 
