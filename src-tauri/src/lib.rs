@@ -1,7 +1,9 @@
 mod audio;
+mod gemini;
 mod transcribe;
 
 use audio::RecorderState;
+use gemini::{gemini_summarize, gemini_transcribe};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use transcribe::{summarize_transcript, transcribe_audio};
@@ -50,7 +52,9 @@ pub fn run() {
             start_recording,
             stop_recording,
             transcribe_audio,
-            summarize_transcript
+            summarize_transcript,
+            gemini_transcribe,
+            gemini_summarize
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { providerLabel } from "./providerCatalog";
 import type { Language, Meeting, Settings, TranscriptSegment } from "../types";
 
 /** Shape returned by the Rust `transcribe_audio` command for each segment. */
@@ -48,6 +49,25 @@ function transcribeParams(l: Language): { language: string | null; prompt: strin
   }
 }
 
+/**
+ * Instruction sent to Gemini alongside the audio for transcription. Gemini
+ * has no `language` param like OpenAI's Whisper — instead we steer it with
+ * a plain-English instruction folded into the transcription prompt (see
+ * `gemini_transcribe` in `src-tauri/src/gemini.rs`).
+ */
+function geminiTranscribeInstruction(l: Language): string {
+  switch (l) {
+    case "en":
+      return "The audio is in English.";
+    case "bn":
+      return "The audio is primarily in Bangla; keep any English words in English (do not translate).";
+    case "bn-en":
+      return "The audio mixes Bangla and English; transcribe each word in its own language/script.";
+    case "auto":
+      return "Transcribe in whatever language is actually spoken.";
+  }
+}
+
 /** Best-effort human-readable message from a rejected `invoke()` call. Never includes the API key. */
 function describeError(err: unknown): string {
   if (typeof err === "string" && err.trim()) return err;
@@ -55,12 +75,78 @@ function describeError(err: unknown): string {
   return "Something went wrong while processing this recording.";
 }
 
+/** Providers with a working transcription/summarization pipeline. ElevenLabs isn't wired up yet. */
+type WiredProvider = "openai" | "gemini";
+
+function isWiredProvider(p: string): p is WiredProvider {
+  return p === "openai" || p === "gemini";
+}
+
 /**
- * Runs the real OpenAI transcription + summarization pipeline for `meeting`
- * and upserts the result (or an error state) via `upsert`. Fire-and-forget
- * safe: callers don't need to await this to keep the UI responsive — the
- * store is reactive, so any screen showing this meeting updates as soon as
- * `upsert` is called.
+ * Runs the transcription step for the given provider and returns segments in
+ * the shared `SegmentDto` shape, regardless of which provider produced them.
+ */
+async function transcribe(
+  provider: WiredProvider,
+  meeting: Meeting,
+  model: string,
+  apiKey: string,
+): Promise<SegmentDto[]> {
+  if (provider === "openai") {
+    // See transcribeParams: send a `language` code only for what OpenAI
+    // accepts (English); steer Bangla with a Bangla `prompt` instead, since
+    // the API rejects `language=bn`.
+    const { language, prompt } = transcribeParams(meeting.language);
+    return invoke<SegmentDto[]>("transcribe_audio", {
+      audioPath: meeting.audio.micPath,
+      model,
+      language,
+      prompt,
+      apiKey,
+    });
+  }
+
+  return invoke<SegmentDto[]>("gemini_transcribe", {
+    audioPath: meeting.audio.micPath,
+    model,
+    languageInstruction: geminiTranscribeInstruction(meeting.language),
+    apiKey,
+  });
+}
+
+/** Runs the summarization step for the given provider. */
+async function summarize(
+  provider: WiredProvider,
+  transcript: string,
+  model: string,
+  language: Language,
+  apiKey: string,
+): Promise<string> {
+  if (provider === "openai") {
+    return invoke<string>("summarize_transcript", {
+      transcript,
+      model,
+      language: summaryLang(language),
+      apiKey,
+    });
+  }
+
+  return invoke<string>("gemini_summarize", {
+    transcript,
+    model,
+    language: summaryLang(language),
+    apiKey,
+  });
+}
+
+/**
+ * Runs the real transcription + summarization pipeline for `meeting` and
+ * upserts the result (or an error state) via `upsert`. Routes to OpenAI or
+ * Gemini per `settings.transcribeProvider` / `settings.summaryProvider` —
+ * the two steps can use different providers (and thus different API keys).
+ * ElevenLabs isn't wired up yet. Fire-and-forget safe: callers don't need to
+ * await this to keep the UI responsive — the store is reactive, so any
+ * screen showing this meeting updates as soon as `upsert` is called.
  */
 export async function processMeeting(
   meeting: Meeting,
@@ -71,21 +157,33 @@ export async function processMeeting(
     throw new Error("Transcription only runs inside the meetify desktop app.");
   }
 
-  if (settings.transcribeProvider !== "openai" || settings.summaryProvider !== "openai") {
+  const { transcribeProvider, summaryProvider } = settings;
+
+  if (!isWiredProvider(transcribeProvider) || !isWiredProvider(summaryProvider)) {
     await upsert({
       ...meeting,
       status: "error",
-      error: "Only OpenAI is wired up so far — set the transcription/summary provider to OpenAI in Settings.",
+      error: "ElevenLabs isn't wired up yet — choose OpenAI or Gemini for both transcription and summary in Settings.",
     });
     return;
   }
 
-  const key = settings.apiKeys.openai;
-  if (!key || !key.trim()) {
+  const transcribeKey = settings.apiKeys[transcribeProvider];
+  if (!transcribeKey || !transcribeKey.trim()) {
     await upsert({
       ...meeting,
       status: "error",
-      error: "Add your OpenAI API key in Settings to transcribe.",
+      error: `Add your ${providerLabel(transcribeProvider)} API key in Settings to transcribe.`,
+    });
+    return;
+  }
+
+  const summaryKey = settings.apiKeys[summaryProvider];
+  if (!summaryKey || !summaryKey.trim()) {
+    await upsert({
+      ...meeting,
+      status: "error",
+      error: `Add your ${providerLabel(summaryProvider)} API key in Settings to summarize.`,
     });
     return;
   }
@@ -93,18 +191,7 @@ export async function processMeeting(
   await upsert({ ...meeting, status: "processing", error: undefined });
 
   try {
-    // See transcribeParams: send a `language` code only for what OpenAI
-    // accepts (English); steer Bangla with a Bangla `prompt` instead, since
-    // the API rejects `language=bn`. The summary's output language still
-    // follows the user's selection via `summaryLang` below.
-    const { language, prompt } = transcribeParams(meeting.language);
-    const segs = await invoke<SegmentDto[]>("transcribe_audio", {
-      audioPath: meeting.audio.micPath,
-      model: settings.transcribeModel,
-      language,
-      prompt,
-      apiKey: key,
-    });
+    const segs = await transcribe(transcribeProvider, meeting, settings.transcribeModel, transcribeKey);
 
     const transcript: TranscriptSegment[] = segs.map((s) => ({
       speaker: "You",
@@ -118,17 +205,12 @@ export async function processMeeting(
       .join(" ")
       .trim();
 
-    const summaryText = await invoke<string>("summarize_transcript", {
-      transcript: text,
-      model: settings.summaryModel,
-      language: summaryLang(meeting.language),
-      apiKey: key,
-    });
+    const summaryText = await summarize(summaryProvider, text, settings.summaryModel, meeting.language, summaryKey);
 
     await upsert({
       ...meeting,
       transcript,
-      summary: { text: summaryText, transcribeProvider: "openai", summaryProvider: "openai" },
+      summary: { text: summaryText, transcribeProvider, summaryProvider },
       status: "done",
       error: undefined,
     });
