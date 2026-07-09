@@ -27,6 +27,7 @@ const DISMISS_MS = 2800;
 let toasts: ToastItem[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
+const timers = new Map<number, ReturnType<typeof window.setTimeout>>();
 
 function emit() {
   for (const l of listeners) l();
@@ -42,6 +43,11 @@ function getSnapshot() {
 }
 
 function dismiss(id: number) {
+  const timer = timers.get(id);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    timers.delete(id);
+  }
   toasts = toasts.filter((t) => t.id !== id);
   emit();
 }
@@ -50,7 +56,7 @@ function push(message: string, variant: ToastVariant = "success") {
   const id = nextId++;
   toasts = [...toasts, { id, message, variant }];
   emit();
-  window.setTimeout(() => dismiss(id), DISMISS_MS);
+  timers.set(id, window.setTimeout(() => dismiss(id), DISMISS_MS));
 }
 
 /** Fire a transient toast notification from anywhere in the tree. */
