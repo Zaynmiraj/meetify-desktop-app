@@ -5,6 +5,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useStore } from "../store";
 import { formatDuration } from "../lib/format";
+import { processMeeting } from "../lib/processing";
 import { useRecordingClock } from "../lib/useRecordingClock";
 import LevelMeter from "../components/LevelMeter";
 import { useToast } from "../components/Toast";
@@ -107,6 +108,12 @@ export default function RecordScreen() {
           summary: null,
         };
         await upsertMeeting(meeting);
+        // Fire-and-forget: kick off the real transcription + summarization
+        // pipeline without blocking navigation. The store is reactive, so
+        // Library/Detail screens update in place as it progresses.
+        if (settings) {
+          void processMeeting(meeting, settings, upsertMeeting);
+        }
         navigate("/library");
       }
     } catch (err) {

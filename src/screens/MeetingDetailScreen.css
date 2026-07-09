@@ -264,8 +264,33 @@
   color: var(--danger);
   font-size: var(--font-size-sm);
   font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.meeting-detail-screen__retry-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+}
+
+.meeting-detail-screen__retry-btn:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+
+.meeting-detail-screen__retry-btn:disabled {
   opacity: 0.65;
   cursor: not-allowed;
+}
+
+.meeting-detail-screen__processing .meeting-detail-screen__retry-btn {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+  color: var(--warning);
+}
+
+.meeting-detail-screen__processing .meeting-detail-screen__retry-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
 }
 
 /* ---- Body: two-column layout ---- */

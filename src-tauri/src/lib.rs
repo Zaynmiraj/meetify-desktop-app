@@ -1,8 +1,10 @@
 mod audio;
+mod transcribe;
 
 use audio::RecorderState;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
+use transcribe::{summarize_transcript, transcribe_audio};
 
 /// What the frontend receives from `stop_recording`: the finished mic WAV's
 /// path plus its measured duration.
@@ -44,7 +46,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(RecorderState::default())
-        .invoke_handler(tauri::generate_handler![start_recording, stop_recording])
+        .invoke_handler(tauri::generate_handler![
+            start_recording,
+            stop_recording,
+            transcribe_audio,
+            summarize_transcript
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
