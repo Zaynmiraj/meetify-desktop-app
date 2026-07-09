@@ -5,21 +5,9 @@ import { useStore } from "../store";
 import { formatDuration } from "../lib/format";
 import { useRecordingClock } from "../lib/useRecordingClock";
 import LevelMeter from "../components/LevelMeter";
-import type { Language, Meeting, Provider } from "../types";
+import { languageLabel, providerLabel } from "../lib/providerCatalog";
+import type { Meeting } from "../types";
 import "./RecordScreen.css";
-
-const LANGUAGE_LABEL: Record<Language, string> = {
-  en: "English",
-  bn: "Bangla",
-  "bn-en": "Bangla + English",
-  auto: "Auto-detect",
-};
-
-const PROVIDER_LABEL: Record<Provider, string> = {
-  openai: "OpenAI",
-  gemini: "Gemini",
-  elevenlabs: "ElevenLabs",
-};
 
 /**
  * Mock level for a channel at a given elapsed second. Deterministic (no
@@ -116,7 +104,7 @@ export default function RecordScreen() {
 
         {settings && (
           <p className="record-screen__settings-line">
-            {LANGUAGE_LABEL[settings.defaultLanguage]} · {PROVIDER_LABEL[settings.transcribeProvider]}{" "}
+            {languageLabel(settings.defaultLanguage)} · {providerLabel(settings.transcribeProvider)}{" "}
             transcription
           </p>
         )}

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Meeting, Settings } from "./types";
 import { repository } from "./lib/repository";
+import { defaultSettings } from "./lib/mockData";
 
 interface State {
   meetings: Meeting[];
@@ -17,11 +18,15 @@ export const useStore = create<State>((set, get) => ({
   settings: null,
   loaded: false,
   load: async () => {
-    const [meetings, settings] = await Promise.all([
-      repository.listMeetings(),
-      repository.getSettings(),
-    ]);
-    set({ meetings, settings, loaded: true });
+    try {
+      const [meetings, settings] = await Promise.all([
+        repository.listMeetings(),
+        repository.getSettings(),
+      ]);
+      set({ meetings, settings, loaded: true });
+    } catch {
+      set({ meetings: [], settings: defaultSettings, loaded: true });
+    }
   },
   upsertMeeting: async (m) => {
     await repository.saveMeeting(m);

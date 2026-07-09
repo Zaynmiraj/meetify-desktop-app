@@ -15,3 +15,17 @@ test("returns default settings when none saved", async () => {
   const repo = new LocalStorageRepository();
   expect(await repo.getSettings()).toEqual(defaultSettings);
 });
+
+test("listMeetings falls back to seeded meetings when stored JSON is corrupt", async () => {
+  localStorage.setItem("meetify.meetings", "{bad json");
+  const repo = new LocalStorageRepository();
+  const meetings = await repo.listMeetings();
+  expect(meetings.length).toBeGreaterThan(0);
+  expect(meetings.map((m) => m.id)).toEqual(["seed-1", "seed-2", "seed-3"]);
+});
+
+test("getSettings falls back to defaultSettings when stored JSON is corrupt", async () => {
+  localStorage.setItem("meetify.settings", "{bad json");
+  const repo = new LocalStorageRepository();
+  expect(await repo.getSettings()).toEqual(defaultSettings);
+});

@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { Clock3 } from "lucide-react";
 import { formatDuration, formatRelativeDate } from "../lib/format";
-import type { Language, Meeting } from "../types";
+import { languageLabel } from "../lib/providerCatalog";
+import type { Meeting } from "../types";
 import StatusBadge from "./StatusBadge";
 
 interface MeetingCardProps {
@@ -9,13 +10,6 @@ interface MeetingCardProps {
   onOpen: (id: string) => void;
   style?: CSSProperties;
 }
-
-const LANGUAGE_LABEL: Record<Language, string> = {
-  en: "English",
-  bn: "Bangla",
-  "bn-en": "Bangla + English",
-  auto: "Auto-detect",
-};
 
 /** A single past-meeting summary card. The whole card is one clickable/focusable control. */
 export default function MeetingCard({ meeting, onOpen, style }: MeetingCardProps) {
@@ -45,7 +39,7 @@ export default function MeetingCard({ meeting, onOpen, style }: MeetingCardProps
         </span>
       </div>
 
-      <span className="meeting-card__lang-chip">{LANGUAGE_LABEL[meeting.language]}</span>
+      <span className="meeting-card__lang-chip">{languageLabel(meeting.language)}</span>
     </button>
   );
 }

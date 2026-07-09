@@ -28,3 +28,13 @@ export const SUMMARY_PROVIDERS: ProviderOption<Exclude<Provider, "elevenlabs">>[
 export function modelsFor<P extends Provider>(list: ProviderOption<P>[], provider: P): string[] {
   return list.find((p) => p.value === provider)?.models ?? [];
 }
+
+/** Returns the human-readable label for a language, sourced from `LANGUAGES`. */
+export function languageLabel(l: Language): string {
+  return LANGUAGES.find((entry) => entry.value === l)?.label ?? l;
+}
+
+/** Returns the human-readable label for a provider, sourced from `TRANSCRIBE_PROVIDERS`. */
+export function providerLabel(p: Provider): string {
+  return TRANSCRIBE_PROVIDERS.find((entry) => entry.value === p)?.label ?? p;
+}

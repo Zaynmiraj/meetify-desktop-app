@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Eye, EyeOff, Lock } from "lucide-react";
 import type { Provider } from "../types";
-import { TRANSCRIBE_PROVIDERS } from "../lib/providerCatalog";
+import { providerLabel } from "../lib/providerCatalog";
 
 interface ApiKeyFieldProps {
   provider: Provider;
@@ -15,9 +15,6 @@ const PLACEHOLDER: Record<Provider, string> = {
   elevenlabs: "Paste your ElevenLabs API key",
 };
 
-const PROVIDER_LABEL: Record<Provider, string> =
-  Object.fromEntries(TRANSCRIBE_PROVIDERS.map((p) => [p.value, p.label])) as Record<Provider, string>;
-
 /** A password-style input for one provider's API key, with a show/hide toggle. */
 export default function ApiKeyField({ provider, value, onChange }: ApiKeyFieldProps) {
   const [revealed, setRevealed] = useState(false);
@@ -26,7 +23,7 @@ export default function ApiKeyField({ provider, value, onChange }: ApiKeyFieldPr
   return (
     <div className="api-key-field">
       <label className="api-key-field__label" htmlFor={id}>
-        {PROVIDER_LABEL[provider]}
+        {providerLabel(provider)}
       </label>
       <div className="api-key-field__control">
         <input
@@ -43,7 +40,7 @@ export default function ApiKeyField({ provider, value, onChange }: ApiKeyFieldPr
           type="button"
           className="api-key-field__toggle"
           onClick={() => setRevealed((r) => !r)}
-          aria-label={revealed ? `Hide ${PROVIDER_LABEL[provider]} API key` : `Show ${PROVIDER_LABEL[provider]} API key`}
+          aria-label={revealed ? `Hide ${providerLabel(provider)} API key` : `Show ${providerLabel(provider)} API key`}
           aria-pressed={revealed}
         >
           {revealed ? (

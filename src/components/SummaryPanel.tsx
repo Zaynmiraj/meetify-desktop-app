@@ -1,15 +1,10 @@
 import { FileText, Loader2 } from "lucide-react";
-import type { Meeting, Provider } from "../types";
+import { providerLabel } from "../lib/providerCatalog";
+import type { Meeting } from "../types";
 
 interface SummaryPanelProps {
   summary: Meeting["summary"];
 }
-
-const PROVIDER_LABEL: Record<Provider, string> = {
-  openai: "OpenAI",
-  gemini: "Gemini",
-  elevenlabs: "ElevenLabs",
-};
 
 /** Renders a meeting's AI summary, or a graceful empty/processing state when there isn't one yet. */
 export default function SummaryPanel({ summary }: SummaryPanelProps) {
@@ -33,7 +28,7 @@ export default function SummaryPanel({ summary }: SummaryPanelProps) {
       </h2>
       <div className="summary-panel__body">{summary.text}</div>
       <p className="summary-panel__footnote">
-        Generated with {PROVIDER_LABEL[summary.transcribeProvider]} / {PROVIDER_LABEL[summary.summaryProvider]}
+        Generated with {providerLabel(summary.transcribeProvider)} / {providerLabel(summary.summaryProvider)}
       </p>
     </section>
   );

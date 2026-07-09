@@ -12,7 +12,13 @@ export class LocalStorageRepository implements MeetingsRepository {
       localStorage.setItem(MEETINGS_KEY, JSON.stringify(seeded));
       return seeded;
     }
-    return JSON.parse(raw) as Meeting[];
+    try {
+      return JSON.parse(raw) as Meeting[];
+    } catch {
+      const seeded = seedMeetings();
+      localStorage.setItem(MEETINGS_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
   }
 
   async getMeeting(id: string): Promise<Meeting | null> {
@@ -40,7 +46,12 @@ export class LocalStorageRepository implements MeetingsRepository {
   async getSettings(): Promise<Settings> {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw === null) return defaultSettings;
-    return JSON.parse(raw) as Settings;
+    try {
+      return JSON.parse(raw) as Settings;
+    } catch {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(defaultSettings));
+      return defaultSettings;
+    }
   }
 
   async saveSettings(s: Settings): Promise<void> {

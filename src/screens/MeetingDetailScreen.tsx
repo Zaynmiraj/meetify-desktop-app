@@ -15,7 +15,7 @@ import {
 import { useStore } from "../store";
 import { formatDuration } from "../lib/format";
 import { meetingToMarkdown, meetingToPlainText } from "../lib/exportMeeting";
-import type { Language } from "../types";
+import { languageLabel } from "../lib/providerCatalog";
 import StatusBadge from "../components/StatusBadge";
 import EmptyState from "../components/EmptyState";
 import AudioPlayerMock from "../components/AudioPlayerMock";
@@ -23,13 +23,6 @@ import SummaryPanel from "../components/SummaryPanel";
 import TranscriptView from "../components/TranscriptView";
 import { useToast } from "../components/Toast";
 import "./MeetingDetailScreen.css";
-
-const LANGUAGE_LABEL: Record<Language, string> = {
-  en: "English",
-  bn: "Bangla",
-  "bn-en": "Bangla + English",
-  auto: "Auto-detect",
-};
 
 export default function MeetingDetailScreen() {
   const { id } = useParams<{ id: string }>();
@@ -149,7 +142,7 @@ export default function MeetingDetailScreen() {
           <span className="meeting-detail-screen__sep" aria-hidden="true">
             ·
           </span>
-          <span className="meeting-detail-screen__lang-chip">{LANGUAGE_LABEL[meeting.language]}</span>
+          <span className="meeting-detail-screen__lang-chip">{languageLabel(meeting.language)}</span>
         </div>
 
         <div className="meeting-detail-screen__actions">
