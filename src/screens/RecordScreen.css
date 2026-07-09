@@ -201,8 +201,8 @@
     90deg,
     transparent 0,
     transparent calc(10% - 2px),
-    rgba(0, 0, 0, 0.2) calc(10% - 2px),
-    rgba(0, 0, 0, 0.2) 10%
+    color-mix(in srgb, var(--text) 20%, transparent) calc(10% - 2px),
+    color-mix(in srgb, var(--text) 20%, transparent) 10%
   );
   mix-blend-mode: overlay;
   pointer-events: none;
