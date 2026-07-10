@@ -15,10 +15,11 @@ import {
 import { useStore } from "../store";
 import { formatDuration } from "../lib/format";
 import { meetingToMarkdown, meetingToPlainText } from "../lib/exportMeeting";
+import { processMeeting } from "../lib/processing";
 import { languageLabel } from "../lib/providerCatalog";
 import StatusBadge from "../components/StatusBadge";
 import EmptyState from "../components/EmptyState";
-import AudioPlayerMock from "../components/AudioPlayerMock";
+import AudioPlayer from "../components/AudioPlayer";
 import SummaryPanel from "../components/SummaryPanel";
 import TranscriptView from "../components/TranscriptView";
 import { useToast } from "../components/Toast";
@@ -30,10 +31,14 @@ export default function MeetingDetailScreen() {
   const meetings = useStore((s) => s.meetings);
   const loaded = useStore((s) => s.loaded);
   const removeMeeting = useStore((s) => s.removeMeeting);
+  const settings = useStore((s) => s.settings);
+  const upsertMeeting = useStore((s) => s.upsertMeeting);
   const toast = useToast();
 
   const [exportOpen, setExportOpen] = useState(false);
   const [copied, setCopied] = useState<"markdown" | "text" | null>(null);
+  const [processingBusy, setProcessingBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const exportBtnRef = useRef<HTMLButtonElement>(null);
   const firstMenuItemRef = useRef<HTMLButtonElement>(null);
@@ -102,13 +107,27 @@ export default function MeetingDetailScreen() {
 
   function handleDelete() {
     if (!meeting) return;
-    const ok = window.confirm(`Delete "${meeting.title}"? This can't be undone.`);
-    if (!ok) return;
+    // NB: no window.confirm() — it silently returns false in the Tauri
+    // webview, which is why Delete appeared to do nothing. We confirm inline
+    // via `confirmingDelete` state instead.
     const title = meeting.title;
+    setConfirmingDelete(false);
     void removeMeeting(meeting.id).then(() => {
       navigate("/library");
       toast.show(`Deleted "${title}"`);
     });
+  }
+
+  async function handleProcess() {
+    if (!meeting || !settings || processingBusy) return;
+    setProcessingBusy(true);
+    try {
+      await processMeeting(meeting, settings, upsertMeeting);
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "Couldn't process this recording.", "error");
+    } finally {
+      setProcessingBusy(false);
+    }
   }
 
   const createdDate = new Date(meeting.createdAt).toLocaleDateString(undefined, {
@@ -177,18 +196,38 @@ export default function MeetingDetailScreen() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="meeting-detail-screen__action-btn meeting-detail-screen__action-btn--danger"
-            onClick={handleDelete}
-          >
-            <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
-            Delete
-          </button>
+          {confirmingDelete ? (
+            <div className="meeting-detail-screen__confirm-delete">
+              <button
+                type="button"
+                className="meeting-detail-screen__action-btn meeting-detail-screen__action-btn--danger"
+                onClick={handleDelete}
+              >
+                <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                className="meeting-detail-screen__action-btn"
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="meeting-detail-screen__action-btn meeting-detail-screen__action-btn--danger"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+              Delete
+            </button>
+          )}
         </div>
       </header>
 
-      <AudioPlayerMock meeting={meeting} />
+      <AudioPlayer meeting={meeting} />
 
       {meeting.status === "processing" ? (
         <div className="meeting-detail-screen__processing">
@@ -198,6 +237,15 @@ export default function MeetingDetailScreen() {
             <p className="meeting-detail-screen__processing-hint">
               The transcript and summary will appear here once this recording finishes processing.
             </p>
+            <button
+              type="button"
+              className="meeting-detail-screen__retry-btn"
+              onClick={() => void handleProcess()}
+              disabled={processingBusy || !settings}
+            >
+              <RotateCcw size={13} strokeWidth={2} aria-hidden="true" />
+              {processingBusy ? "Transcribing…" : "Transcribe & summarize now"}
+            </button>
           </div>
         </div>
       ) : meeting.status === "error" ? (
@@ -211,11 +259,11 @@ export default function MeetingDetailScreen() {
             <button
               type="button"
               className="meeting-detail-screen__retry-btn"
-              disabled
-              title="Retry isn't wired up yet — it will resume the processing pipeline in a future update."
+              onClick={() => void handleProcess()}
+              disabled={processingBusy || !settings}
             >
               <RotateCcw size={13} strokeWidth={2} aria-hidden="true" />
-              Retry
+              {processingBusy ? "Retrying…" : "Retry"}
             </button>
           </div>
         </div>

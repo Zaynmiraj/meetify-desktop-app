@@ -104,6 +104,12 @@
   gap: var(--space-2);
 }
 
+.meeting-detail-screen__confirm-delete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .meeting-detail-screen__action-btn {
   display: inline-flex;
   align-items: center;
@@ -264,8 +270,33 @@
   color: var(--danger);
   font-size: var(--font-size-sm);
   font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.meeting-detail-screen__retry-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+}
+
+.meeting-detail-screen__retry-btn:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+
+.meeting-detail-screen__retry-btn:disabled {
   opacity: 0.65;
   cursor: not-allowed;
+}
+
+.meeting-detail-screen__processing .meeting-detail-screen__retry-btn {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+  color: var(--warning);
+}
+
+.meeting-detail-screen__processing .meeting-detail-screen__retry-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
 }
 
 /* ---- Body: two-column layout ---- */
@@ -283,7 +314,9 @@
   }
 }
 
-/* ---- Audio player mock ---- */
+/* ---- Audio player (class names kept as `audio-player-mock*` for
+   continuity with the Phase 1 preview UI; the component itself is real
+   playback now — see src/components/AudioPlayer.tsx) ---- */
 
 .audio-player-mock {
   display: flex;
@@ -352,6 +385,10 @@
   cursor: not-allowed;
 }
 
+.audio-player-mock__range:not(:disabled) {
+  cursor: pointer;
+}
+
 .audio-player-mock__range::-webkit-slider-thumb {
   appearance: none;
   width: 0.875rem;
@@ -404,11 +441,28 @@
   color: var(--accent-contrast);
 }
 
+.audio-player-mock__track-btn:disabled {
+  color: var(--text-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.audio-player-mock__transport:disabled {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 .audio-player-mock__note {
   margin: 0;
   font-size: var(--font-size-xs);
   color: var(--text-muted);
   opacity: 0.85;
+}
+
+.audio-player-mock__note--error {
+  color: var(--danger);
+  opacity: 1;
 }
 
 /* At narrow widths the row's fixed-size items (transport, time labels,
