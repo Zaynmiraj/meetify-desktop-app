@@ -13,12 +13,14 @@ import { languageLabel, providerLabel } from "../lib/providerCatalog";
 import type { Meeting } from "../types";
 import "./RecordScreen.css";
 
-/** Event emitted by the Rust recorder (src-tauri/src/audio.rs) roughly every 100ms. */
+/** Events emitted by the Rust recorder (src-tauri/src/audio.rs) roughly every 100ms. */
 const MIC_LEVEL_EVENT = "recording://mic-level";
+const SYSTEM_LEVEL_EVENT = "recording://system-level";
 
 /** Shape returned by the `stop_recording` Tauri command. */
 interface StopRecordingResult {
   mic_path: string;
+  system_path: string;
   duration_sec: number;
 }
 
@@ -33,6 +35,7 @@ export default function RecordScreen() {
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
+  const [systemLevel, setSystemLevel] = useState(0);
   const settings = useStore((s) => s.settings);
   const upsertMeeting = useStore((s) => s.upsertMeeting);
   const navigate = useNavigate();
@@ -46,6 +49,7 @@ export default function RecordScreen() {
 
   const meetingIdRef = useRef<string | null>(null);
   const unlistenRef = useRef<UnlistenFn | null>(null);
+  const unlistenSystemRef = useRef<UnlistenFn | null>(null);
 
   // Belt-and-braces cleanup if the component unmounts mid-recording (e.g.
   // the user navigates away via keyboard shortcut).
@@ -53,6 +57,8 @@ export default function RecordScreen() {
     return () => {
       unlistenRef.current?.();
       unlistenRef.current = null;
+      unlistenSystemRef.current?.();
+      unlistenSystemRef.current = null;
     };
   }, []);
 
@@ -67,8 +73,13 @@ export default function RecordScreen() {
         setMicLevel(event.payload);
       });
       unlistenRef.current = un;
+      const unSystem = await listen<number>(SYSTEM_LEVEL_EVENT, (event) => {
+        setSystemLevel(event.payload);
+      });
+      unlistenSystemRef.current = unSystem;
       meetingIdRef.current = id;
       setMicLevel(0);
+      setSystemLevel(0);
       setRecording(true);
     } catch (err) {
       toast.show(describeError(err, "Couldn't start recording — check microphone access."), "error");
@@ -85,6 +96,8 @@ export default function RecordScreen() {
 
     unlistenRef.current?.();
     unlistenRef.current = null;
+    unlistenSystemRef.current?.();
+    unlistenSystemRef.current = null;
 
     const id = meetingIdRef.current;
     meetingIdRef.current = null;
@@ -93,6 +106,7 @@ export default function RecordScreen() {
       const res = await invoke<StopRecordingResult>("stop_recording");
       setRecording(false);
       setMicLevel(0);
+      setSystemLevel(0);
 
       if (id) {
         const capturedAt = Date.now();
@@ -103,7 +117,7 @@ export default function RecordScreen() {
           durationSec: res.duration_sec,
           language: settings?.defaultLanguage ?? "auto",
           status: "processing",
-          audio: { micPath: res.mic_path, systemPath: "" },
+          audio: { micPath: res.mic_path, systemPath: res.system_path },
           transcript: [],
           summary: null,
         };
@@ -134,6 +148,7 @@ export default function RecordScreen() {
   }
 
   const displayedMicLevel = recording ? micLevel : 0;
+  const displayedSystemLevel = recording ? systemLevel : 0;
   const buttonDisabled = !desktop || busy;
 
   return (
@@ -174,10 +189,14 @@ export default function RecordScreen() {
 
       <div className="record-screen__meters">
         <LevelMeter level={displayedMicLevel} label="Mic" />
-        <div className="record-screen__system-row">
-          <LevelMeter level={0} label="System" />
-          <span className="record-screen__soon-badge">Coming soon</span>
-        </div>
+        {desktop ? (
+          <LevelMeter level={displayedSystemLevel} label="System" />
+        ) : (
+          <div className="record-screen__system-row">
+            <LevelMeter level={0} label="System" />
+            <span className="record-screen__soon-badge">Desktop only</span>
+          </div>
+        )}
       </div>
 
       <div className="record-screen__meta">
@@ -188,7 +207,7 @@ export default function RecordScreen() {
           </p>
         )}
 
-        <p className="record-screen__note">Records your microphone.</p>
+        <p className="record-screen__note">Records your microphone and the meeting&apos;s system audio.</p>
 
         {settings && (
           <p className="record-screen__settings-line">
@@ -198,7 +217,9 @@ export default function RecordScreen() {
         )}
 
         <p className="record-screen__hint">
-          System audio capture is coming in a future update — only the microphone is recorded today.
+          System audio capture needs Screen Recording permission — grant it on first use in System
+          Settings › Privacy &amp; Security › Screen Recording. Without it, the meeting still records
+          mic-only.
         </p>
       </div>
     </div>

@@ -1,5 +1,6 @@
 mod audio;
 mod gemini;
+mod system_audio;
 mod transcribe;
 
 use audio::RecorderState;
@@ -9,10 +10,12 @@ use tauri::{AppHandle, Manager, State};
 use transcribe::{summarize_transcript, transcribe_audio};
 
 /// What the frontend receives from `stop_recording`: the finished mic WAV's
-/// path plus its measured duration.
+/// path, the optional system-audio WAV's path (empty string when system
+/// capture was unavailable), plus the measured duration.
 #[derive(Debug, Serialize, Clone)]
 pub struct RecordingResultDto {
     pub mic_path: String,
+    pub system_path: String,
     pub duration_sec: u32,
 }
 
@@ -36,9 +39,12 @@ async fn stop_recording(
     app: AppHandle,
     state: State<'_, RecorderState>,
 ) -> Result<RecordingResultDto, String> {
-    let (mic_path, result) = audio::stop(app, &state)?;
+    let (mic_path, system_path, result) = audio::stop(app, &state)?;
     Ok(RecordingResultDto {
         mic_path: mic_path.to_string_lossy().into_owned(),
+        system_path: system_path
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
         duration_sec: result.duration_sec,
     })
 }

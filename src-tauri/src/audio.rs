@@ -35,6 +35,7 @@ const LEVEL_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 const INIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 const MIC_LEVEL_EVENT: &str = "recording://mic-level";
+const SYSTEM_LEVEL_EVENT: &str = "recording://system-level";
 
 #[derive(Debug, Serialize, Clone)]
 pub struct RecordingResult {
@@ -47,6 +48,12 @@ struct Session {
     stop_flag: Arc<AtomicBool>,
     handle: JoinHandle<Result<RecordingResult, String>>,
     mic_path: PathBuf,
+    /// Path system audio is being written to; only meaningful when
+    /// `system_active` is true.
+    system_path: PathBuf,
+    /// Whether ScreenCaptureKit system-audio capture actually started. When
+    /// false the meeting records mic-only (graceful degradation).
+    system_active: bool,
 }
 
 #[derive(Default)]
@@ -79,6 +86,18 @@ pub fn start(
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("failed to create recording directory: {e}"))?;
     let mic_path = dir.join("mic.wav");
+    let system_path = dir.join("system.wav");
+
+    // Best-effort system-audio capture. If it can't start (Screen Recording
+    // permission denied, SCK unavailable, ...) we log a warning and record
+    // mic-only — never fail the whole recording because of system audio.
+    let system_active = match crate::system_audio::start(&system_path) {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("meetify: system-audio capture unavailable, recording mic only: {e}");
+            false
+        }
+    };
 
     let stop_flag = Arc::new(AtomicBool::new(false));
     let (init_tx, init_rx) = mpsc::channel::<Result<(), String>>();
@@ -88,13 +107,16 @@ pub fn start(
     let thread_mic_path = mic_path.clone();
 
     let handle = thread::spawn(move || -> Result<RecordingResult, String> {
-        run_capture(thread_app, thread_stop_flag, thread_mic_path, init_tx)
+        run_capture(thread_app, thread_stop_flag, thread_mic_path, system_active, init_tx)
     });
 
     match init_rx.recv_timeout(INIT_TIMEOUT) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
             let _ = handle.join();
+            if system_active {
+                let _ = crate::system_audio::stop();
+            }
             return Err(e);
         }
         Err(_) => {
@@ -102,6 +124,9 @@ pub fn start(
             // so we don't leak a hung thread, then report a clear error.
             stop_flag.store(true, Ordering::SeqCst);
             let _ = handle.join();
+            if system_active {
+                let _ = crate::system_audio::stop();
+            }
             return Err("timed out waiting for the audio input device".to_string());
         }
     }
@@ -110,14 +135,20 @@ pub fn start(
         stop_flag,
         handle,
         mic_path: mic_path.clone(),
+        system_path,
+        system_active,
     });
 
     Ok(mic_path)
 }
 
-/// Stop the in-flight recording started by `start()`, finalize the WAV
-/// file, and return its path plus the measured duration.
-pub fn stop(app: AppHandle, state: &RecorderState) -> Result<(PathBuf, RecordingResult), String> {
+/// Stop the in-flight recording started by `start()`, finalize both the mic
+/// and (if active) system WAV files, and return the mic path, the optional
+/// system path, and the measured duration.
+pub fn stop(
+    app: AppHandle,
+    state: &RecorderState,
+) -> Result<(PathBuf, Option<PathBuf>, RecordingResult), String> {
     let session = {
         let mut guard = state
             .0
@@ -128,16 +159,31 @@ pub fn stop(app: AppHandle, state: &RecorderState) -> Result<(PathBuf, Recording
 
     let session = session.ok_or_else(|| "no recording in progress".to_string())?;
 
+    // Finalize system audio first so its file is closed independently of
+    // whether the mic thread joins cleanly.
+    let system_path = if session.system_active {
+        match crate::system_audio::stop() {
+            Ok(()) => Some(session.system_path.clone()),
+            Err(e) => {
+                eprintln!("meetify: failed to finalize system audio: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     session.stop_flag.store(true, Ordering::SeqCst);
     let result = session
         .handle
         .join()
         .map_err(|_| "recording thread panicked".to_string())??;
 
-    // Best-effort: let the UI settle its meter back to zero immediately.
+    // Best-effort: let the UI settle its meters back to zero immediately.
     let _ = app.emit(MIC_LEVEL_EVENT, 0.0f32);
+    let _ = app.emit(SYSTEM_LEVEL_EVENT, 0.0f32);
 
-    Ok((session.mic_path, result))
+    Ok((session.mic_path, system_path, result))
 }
 
 /// Runs entirely on the dedicated capture thread: opens the default input
@@ -147,6 +193,7 @@ fn run_capture(
     app: AppHandle,
     stop_flag: Arc<AtomicBool>,
     mic_path: PathBuf,
+    system_active: bool,
     init_tx: mpsc::Sender<Result<(), String>>,
 ) -> Result<RecordingResult, String> {
     let started = Instant::now();
@@ -221,6 +268,9 @@ fn run_capture(
         thread::sleep(LEVEL_EMIT_INTERVAL);
         let lvl = *level.lock().unwrap_or_else(|p| p.into_inner());
         let _ = app.emit(MIC_LEVEL_EVENT, lvl);
+        if system_active {
+            let _ = app.emit(SYSTEM_LEVEL_EVENT, crate::system_audio::level());
+        }
     }
 
     // Drop the stream first so the audio callback stops touching the

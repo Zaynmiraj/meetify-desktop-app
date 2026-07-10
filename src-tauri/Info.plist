@@ -4,5 +4,7 @@
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>meetify records your microphone during meetings to transcribe and summarize them.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>meetify records your meeting's system audio (the other participants) to transcribe and summarize the call.</string>
 </dict>
 </plist>
