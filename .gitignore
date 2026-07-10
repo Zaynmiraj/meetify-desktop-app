@@ -25,3 +25,6 @@ dist-ssr
 
 # Playwright MCP verification artifacts
 .playwright-mcp/
+
+# Built distributables
+*.dmg
