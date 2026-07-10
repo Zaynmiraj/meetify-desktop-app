@@ -38,6 +38,7 @@ export default function MeetingDetailScreen() {
   const [exportOpen, setExportOpen] = useState(false);
   const [copied, setCopied] = useState<"markdown" | "text" | null>(null);
   const [processingBusy, setProcessingBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const exportBtnRef = useRef<HTMLButtonElement>(null);
   const firstMenuItemRef = useRef<HTMLButtonElement>(null);
@@ -106,9 +107,11 @@ export default function MeetingDetailScreen() {
 
   function handleDelete() {
     if (!meeting) return;
-    const ok = window.confirm(`Delete "${meeting.title}"? This can't be undone.`);
-    if (!ok) return;
+    // NB: no window.confirm() — it silently returns false in the Tauri
+    // webview, which is why Delete appeared to do nothing. We confirm inline
+    // via `confirmingDelete` state instead.
     const title = meeting.title;
+    setConfirmingDelete(false);
     void removeMeeting(meeting.id).then(() => {
       navigate("/library");
       toast.show(`Deleted "${title}"`);
@@ -193,14 +196,34 @@ export default function MeetingDetailScreen() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="meeting-detail-screen__action-btn meeting-detail-screen__action-btn--danger"
-            onClick={handleDelete}
-          >
-            <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
-            Delete
-          </button>
+          {confirmingDelete ? (
+            <div className="meeting-detail-screen__confirm-delete">
+              <button
+                type="button"
+                className="meeting-detail-screen__action-btn meeting-detail-screen__action-btn--danger"
+                onClick={handleDelete}
+              >
+                <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                className="meeting-detail-screen__action-btn"
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="meeting-detail-screen__action-btn meeting-detail-screen__action-btn--danger"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+              Delete
+            </button>
+          )}
         </div>
       </header>
 

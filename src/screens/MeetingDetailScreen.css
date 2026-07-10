@@ -104,6 +104,12 @@
   gap: var(--space-2);
 }
 
+.meeting-detail-screen__confirm-delete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .meeting-detail-screen__action-btn {
   display: inline-flex;
   align-items: center;
