@@ -361,3 +361,40 @@ If the transcript is empty or trivial, say so briefly.\n\nTranscript:\n{transcri
     let client = reqwest::Client::new();
     generate_content(&client, &api_key, &model, vec![Part::Text { text: prompt }]).await
 }
+
+/// Generates a short (~8 word) title for `transcript` via Gemini's
+/// `generateContent`, mirroring `transcribe::openai_generate_title`. Used
+/// to replace the placeholder "Meeting – <timestamp>" title once a
+/// Meeting's transcript is available (see `generateMeetingTitle` in
+/// `src/lib/processing.ts`). Deliberately kept separate from
+/// `gemini_summarize` so that pipeline's proven behavior stays untouched.
+#[tauri::command]
+pub async fn gemini_generate_title(
+    transcript: String,
+    model: String,
+    language: String,
+    api_key: String,
+) -> Result<String, String> {
+    if transcript.trim().is_empty() {
+        return Err("transcript is empty".to_string());
+    }
+
+    let prompt = format!(
+        "Give a concise title (max 8 words, no quotes, no trailing punctuation) in {language} for a meeting with this transcript. Output ONLY the title.\n\nTranscript:\n{transcript}"
+    );
+
+    let client = reqwest::Client::new();
+    let raw = generate_content(&client, &api_key, &model, vec![Part::Text { text: prompt }]).await?;
+    Ok(clean_title(&raw))
+}
+
+/// Trims whitespace, strips a layer of surrounding quotes (straight or
+/// curly) models sometimes wrap titles in, and drops a trailing period.
+fn clean_title(raw: &str) -> String {
+    raw.trim()
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '“' | '”' | '‘' | '’'))
+        .trim()
+        .trim_end_matches('.')
+        .trim()
+        .to_string()
+}

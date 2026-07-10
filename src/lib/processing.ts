@@ -3,7 +3,7 @@ import { providerLabel } from "./providerCatalog";
 import type { Language, Meeting, Settings, TranscriptSegment } from "../types";
 
 /** Shape returned by the Rust `transcribe_audio` command for each segment. */
-interface SegmentDto {
+export interface SegmentDto {
   start: number;
   end: number;
   text: string;
@@ -83,12 +83,14 @@ function isWiredProvider(p: string): p is WiredProvider {
 }
 
 /**
- * Runs the transcription step for the given provider and returns segments in
- * the shared `SegmentDto` shape, regardless of which provider produced them.
+ * Runs the transcription step for the given provider against a specific
+ * audio file + language and returns segments in the shared `SegmentDto`
+ * shape, regardless of which provider produced them.
  */
-async function transcribe(
+async function transcribeWithProvider(
   provider: WiredProvider,
-  meeting: Meeting,
+  audioPath: string,
+  language: Language,
   model: string,
   apiKey: string,
 ): Promise<SegmentDto[]> {
@@ -96,20 +98,20 @@ async function transcribe(
     // See transcribeParams: send a `language` code only for what OpenAI
     // accepts (English); steer Bangla with a Bangla `prompt` instead, since
     // the API rejects `language=bn`.
-    const { language, prompt } = transcribeParams(meeting.language);
+    const { language: lang, prompt } = transcribeParams(language);
     return invoke<SegmentDto[]>("transcribe_audio", {
-      audioPath: meeting.audio.micPath,
+      audioPath,
       model,
-      language,
+      language: lang,
       prompt,
       apiKey,
     });
   }
 
   return invoke<SegmentDto[]>("gemini_transcribe", {
-    audioPath: meeting.audio.micPath,
+    audioPath,
     model,
-    languageInstruction: geminiTranscribeInstruction(meeting.language),
+    languageInstruction: geminiTranscribeInstruction(language),
     apiKey,
   });
 }
@@ -140,6 +142,91 @@ async function summarize(
 }
 
 /**
+ * Runs ONLY the transcription step (no summarization, no meeting) for the
+ * configured `settings.transcribeProvider`, against the audio file at
+ * `audioPath`. Used directly by Transcript mode (mic-only dictation, no
+ * saved Meeting), and reused by `processMeeting` for Meeting mode. Throws a
+ * human-readable `Error` on failure — callers decide how to surface it (a
+ * result panel in Transcript mode, an `upsert`-based error status in
+ * Meeting mode).
+ */
+export async function transcribeAudio(
+  audioPath: string,
+  language: Language,
+  settings: Settings,
+): Promise<{ segments: SegmentDto[]; text: string }> {
+  if (!isTauri()) {
+    throw new Error("Transcription only runs inside the meetify desktop app.");
+  }
+
+  const { transcribeProvider } = settings;
+  if (!isWiredProvider(transcribeProvider)) {
+    throw new Error(
+      "ElevenLabs isn't wired up yet — choose OpenAI or Gemini for transcription in Settings.",
+    );
+  }
+
+  const apiKey = settings.apiKeys[transcribeProvider];
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error(`Add your ${providerLabel(transcribeProvider)} API key in Settings to transcribe.`);
+  }
+
+  try {
+    const segments = await transcribeWithProvider(
+      transcribeProvider,
+      audioPath,
+      language,
+      settings.transcribeModel,
+      apiKey,
+    );
+    const text = segments
+      .map((s) => s.text)
+      .join(" ")
+      .trim();
+    return { segments, text };
+  } catch (err) {
+    throw new Error(describeError(err));
+  }
+}
+
+/**
+ * Generates a short AI title (max ~8 words) for `text` via the configured
+ * `settings.summaryProvider`, written in the language `language` maps to
+ * (via `summaryLang`). Returns `null` on any failure or when there's
+ * nothing to title — callers should fall back to whatever title they
+ * already have (e.g. the "Meeting – <timestamp>" default). Never throws.
+ */
+export async function generateMeetingTitle(
+  text: string,
+  language: Language,
+  settings: Settings,
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  if (!text || !text.trim()) return null;
+
+  const { summaryProvider } = settings;
+  if (!isWiredProvider(summaryProvider)) return null;
+
+  const apiKey = settings.apiKeys[summaryProvider];
+  if (!apiKey || !apiKey.trim()) return null;
+
+  const command = summaryProvider === "openai" ? "openai_generate_title" : "gemini_generate_title";
+
+  try {
+    const title = await invoke<string>(command, {
+      transcript: text,
+      model: settings.summaryModel,
+      language: summaryLang(language),
+      apiKey,
+    });
+    const trimmed = title?.trim();
+    return trimmed ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Runs the real transcription + summarization pipeline for `meeting` and
  * upserts the result (or an error state) via `upsert`. Routes to OpenAI or
  * Gemini per `settings.transcribeProvider` / `settings.summaryProvider` —
@@ -147,6 +234,11 @@ async function summarize(
  * ElevenLabs isn't wired up yet. Fire-and-forget safe: callers don't need to
  * await this to keep the UI responsive — the store is reactive, so any
  * screen showing this meeting updates as soon as `upsert` is called.
+ *
+ * After transcription, attempts to generate an AI title for the meeting
+ * (see `generateMeetingTitle`); if that succeeds the saved meeting's title
+ * replaces the incoming "Meeting – <timestamp>" placeholder, otherwise the
+ * incoming title is kept as a graceful fallback.
  */
 export async function processMeeting(
   meeting: Meeting,
@@ -191,7 +283,7 @@ export async function processMeeting(
   await upsert({ ...meeting, status: "processing", error: undefined });
 
   try {
-    const segs = await transcribe(transcribeProvider, meeting, settings.transcribeModel, transcribeKey);
+    const { segments: segs, text } = await transcribeAudio(meeting.audio.micPath, meeting.language, settings);
 
     const transcript: TranscriptSegment[] = segs.map((s) => ({
       speaker: "You",
@@ -200,15 +292,16 @@ export async function processMeeting(
       text: s.text,
     }));
 
-    const text = segs
-      .map((s) => s.text)
-      .join(" ")
-      .trim();
-
     const summaryText = await summarize(summaryProvider, text, settings.summaryModel, meeting.language, summaryKey);
+
+    // Best-effort: an AI-generated title is a nice-to-have, never a reason
+    // to fail the whole pipeline. Falls back to the incoming (timestamp)
+    // title on any failure or empty transcript.
+    const aiTitle = await generateMeetingTitle(text, meeting.language, settings);
 
     await upsert({
       ...meeting,
+      title: aiTitle ?? meeting.title,
       transcript,
       summary: { text: summaryText, transcribeProvider, summaryProvider },
       status: "done",

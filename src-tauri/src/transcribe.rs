@@ -223,3 +223,76 @@ If the transcript is empty or trivial, say so briefly."
         .map(|c| c.message.content)
         .ok_or_else(|| "OpenAI returned no summary choices".to_string())
 }
+
+/// Generates a short (~8 word) title for `transcript` via the OpenAI
+/// `/v1/chat/completions` endpoint. Used to replace the placeholder
+/// "Meeting – <timestamp>" title once a Meeting's transcript is available
+/// (see `generateMeetingTitle` in `src/lib/processing.ts`). Deliberately
+/// kept separate from `summarize_transcript` so that pipeline's proven
+/// behavior stays untouched.
+#[tauri::command]
+pub async fn openai_generate_title(
+    transcript: String,
+    model: String,
+    language: String,
+    api_key: String,
+) -> Result<String, String> {
+    if transcript.trim().is_empty() {
+        return Err("transcript is empty".to_string());
+    }
+
+    let prompt = format!(
+        "Give a concise title (max 8 words, no quotes, no trailing punctuation) in {language} for a meeting with this transcript. Output ONLY the title.\n\nTranscript:\n{transcript}"
+    );
+
+    let request = ChatRequest {
+        model,
+        messages: vec![ChatMessage {
+            role: "user",
+            content: prompt,
+        }],
+        temperature: 0.3,
+    };
+
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(CHAT_COMPLETIONS_URL)
+        .bearer_auth(&api_key)
+        .json(&request)
+        .send()
+        .await
+        .map_err(|e| format!("failed to reach OpenAI: {e}"))?;
+
+    let status = resp.status();
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("failed to read OpenAI response: {e}"))?;
+
+    if !status.is_success() {
+        return Err(format!("OpenAI title request failed ({status}): {body}"));
+    }
+
+    let parsed: ChatResponse = serde_json::from_str(&body)
+        .map_err(|e| format!("failed to parse OpenAI title response: {e}"))?;
+
+    let raw = parsed
+        .choices
+        .into_iter()
+        .next()
+        .map(|c| c.message.content)
+        .ok_or_else(|| "OpenAI returned no title choices".to_string())?;
+
+    Ok(clean_title(&raw))
+}
+
+/// Trims whitespace, strips a layer of surrounding quotes (straight or
+/// curly) models sometimes wrap titles in, and drops a trailing period.
+fn clean_title(raw: &str) -> String {
+    raw.trim()
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '“' | '”' | '‘' | '’'))
+        .trim()
+        .trim_end_matches('.')
+        .trim()
+        .to_string()
+}

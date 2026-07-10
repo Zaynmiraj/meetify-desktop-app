@@ -72,6 +72,7 @@ pub fn start(
     state: &RecorderState,
     meeting_id: &str,
     out_dir: PathBuf,
+    capture_system: bool,
 ) -> Result<PathBuf, String> {
     let mut guard = state
         .0
@@ -88,15 +89,22 @@ pub fn start(
     let mic_path = dir.join("mic.wav");
     let system_path = dir.join("system.wav");
 
-    // Best-effort system-audio capture. If it can't start (Screen Recording
-    // permission denied, SCK unavailable, ...) we log a warning and record
-    // mic-only — never fail the whole recording because of system audio.
-    let system_active = match crate::system_audio::start(&system_path) {
-        Ok(()) => true,
-        Err(e) => {
-            eprintln!("meetify: system-audio capture unavailable, recording mic only: {e}");
-            false
+    // Best-effort system-audio capture, only attempted when the caller asked
+    // for it (Meeting mode). Transcript mode never starts it — no system
+    // audio, no Screen Recording permission prompt. If it can't start
+    // (Screen Recording permission denied, SCK unavailable, ...) we log a
+    // warning and record mic-only — never fail the whole recording because
+    // of system audio.
+    let system_active = if capture_system {
+        match crate::system_audio::start(&system_path) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("meetify: system-audio capture unavailable, recording mic only: {e}");
+                false
+            }
         }
+    } else {
+        false
     };
 
     let stop_flag = Arc::new(AtomicBool::new(false));
